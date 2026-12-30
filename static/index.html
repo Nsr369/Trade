@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OANDA Candlestick &amp; AI Strategy Studio</title>
+  <link rel="stylesheet" href="/static/styles.css?v=11" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo-dot"></span>
+      <strong>OANDA</strong> Strategy &amp; AI Studio
+      <span id="sourceBadge" class="badge badge-demo">DEMO MODE</span>
+    </div>
+
+    <div class="controls">
+      <select id="instrumentSelect" title="Instrument"></select>
+      <select id="tfSelect" title="Timeframe (All OANDA Granularities)"></select>
+      <select id="chartTypeSelect" title="Chart Type">
+        <option value="candles" selected>Candles</option>
+        <option value="line">Line</option>
+      </select>
+      <select id="countSelect" title="Candle Count">
+        <option value="200">200 bars</option>
+        <option value="300" selected>300 bars</option>
+        <option value="500">500 bars</option>
+        <option value="1000">1000 bars</option>
+        <option value="5000">5000 bars</option>
+        <option value="0">All History (Cached)</option>
+      </select>
+      <input type="date" id="fromDateInput" title="Jump to historical date (e.g. 2006-03-19 for M1-M30)" min="2006-03-19" />
+      <button id="refreshBtn" class="btn btn-secondary">Refresh</button>
+      <button id="resetViewBtn" class="btn btn-secondary" title="Reset Zoom & Auto-Scale">Fit View</button>
+      <button id="replayBtn" class="btn btn-secondary" title="TradingView-style Bar Replay">⏪ Replay</button>
+      <button id="toggleSidebarBtn" class="btn btn-secondary" title="Show/Hide Strategy &amp; AI Panel">Show Panel</button>
+      <label class="toggle-inline">
+        <input type="checkbox" id="autoRefreshChk" checked /> Live 1s
+      </label>
+      <button id="settingsBtn" class="btn btn-primary">OANDA API</button>
+      <button id="authBtn" class="btn btn-secondary" title="Sign In / Switch User">👤 Sign In</button>
+    </div>
+
+    <div class="ticker-box" id="tickerBox">
+      <span>Bid: <strong id="bidPrice">-</strong></span>
+      <span>Ask: <strong id="askPrice">-</strong></span>
+      <span>Spread: <strong id="spreadVal">-</strong></span>
+    </div>
+  </header>
+
+  <div class="indicator-bar">
+    <span class="bar-label">Overlays:</span>
+    <label><input type="checkbox" id="togEma9" /> EMA 9</label>
+    <label><input type="checkbox" id="togEma20" /> EMA 20</label>
+    <label><input type="checkbox" id="togEma50" /> EMA 50</label>
+    <label><input type="checkbox" id="togEma200" /> EMA 200</label>
+    <label><input type="checkbox" id="togBB" /> Bollinger (20,2)</label>
+    <label><input type="checkbox" id="togLevels" /> S/R Levels</label>
+    <label><input type="checkbox" id="togPatterns" /> Candle Patterns</label>
+    <label><input type="checkbox" id="togVolume" /> Volume</label>
+    <label><input type="checkbox" id="togRsi" /> RSI (14)</label>
+    <label><input type="checkbox" id="togMacd" /> MACD</label>
+    <span class="hint-text">Tip: Click any candle on the chart to label &amp; explain a setup for your AI.</span>
+  </div>
+
+  <main class="workspace sidebar-hidden" id="workspace">
+    <aside class="draw-toolbar" id="drawToolbar" title="TradingView Drawing Tools">
+      <button class="draw-btn active" data-tool="cursor" title="Crosshair / Select (Esc)">✛</button>
+      <div class="draw-sep"></div>
+
+      <!-- Line Tools Group -->
+      <div class="tool-group">
+        <button class="draw-btn group-trigger" data-group="lines" data-tool="trendline" title="Line Tools">╱<span class="fly-arrow">▸</span></button>
+        <div class="tool-flyout">
+          <div class="flyout-title">Trend Line Tools</div>
+          <button class="fly-item" data-tool="trendline">╱ Trend Line</button>
+          <button class="fly-item" data-tool="ray">↗ Ray</button>
+          <button class="fly-item" data-tool="info_line">📏 Info Line</button>
+          <button class="fly-item" data-tool="extended">↔ Extended Line</button>
+          <button class="fly-item" data-tool="hline">─ Horizontal Line</button>
+          <button class="fly-item" data-tool="hray">↦ Horizontal Ray</button>
+          <button class="fly-item" data-tool="vline">│ Vertical Line</button>
+          <button class="fly-item" data-tool="cross_line">┼ Cross Line</button>
+          <button class="fly-item" data-tool="parallel_channel">∥ Parallel Channel</button>
+        </div>
+      </div>
+
+      <!-- Fib & Gann Group -->
+      <div class="tool-group">
+        <button class="draw-btn group-trigger" data-group="fib" data-tool="fib" title="Fib & Pitchfork Tools">Fib<span class="fly-arrow">▸</span></button>
+        <div class="tool-flyout">
+          <div class="flyout-title">Fib &amp; Gann Tools</div>
+          <button class="fly-item" data-tool="fib">Fib Retracement</button>
+          <button class="fly-item" data-tool="fib_ext">Trend-Based Fib Extension</button>
+          <button class="fly-item" data-tool="pitchfork">Andrews' Pitchfork</button>
+        </div>
+      </div>
+
+      <!-- Shapes & Brush Group -->
+      <div class="tool-group">
+        <button class="draw-btn group-trigger" data-group="shapes" data-tool="rect" title="Brush & Shapes">▭<span class="fly-arrow">▸</span></button>
+        <div class="tool-flyout">
+          <div class="flyout-title">Geometric Shapes</div>
+          <button class="fly-item" data-tool="brush">✎ Brush (Freehand)</button>
+          <button class="fly-item" data-tool="rect">▭ Rectangle</button>
+          <button class="fly-item" data-tool="circle">◯ Circle / Ellipse</button>
+          <button class="fly-item" data-tool="triangle">△ Triangle</button>
+          <button class="fly-item" data-tool="arrow">➔ Arrow</button>
+          <button class="fly-item" data-tool="path">⟋ Path (Dbl-click end)</button>
+        </div>
+      </div>
+
+      <!-- Text & Annotations Group -->
+      <div class="tool-group">
+        <button class="draw-btn group-trigger" data-group="text" data-tool="text" title="Text & Annotations">T<span class="fly-arrow">▸</span></button>
+        <div class="tool-flyout">
+          <div class="flyout-title">Annotations</div>
+          <button class="fly-item" data-tool="text">T Text Note</button>
+          <button class="fly-item" data-tool="callout">💬 Callout</button>
+          <button class="fly-item" data-tool="price_label">🏷 Price Label</button>
+          <button class="fly-item" data-tool="arrow_up">⬆ Arrow Up</button>
+          <button class="fly-item" data-tool="arrow_down">⬇ Arrow Down</button>
+        </div>
+      </div>
+
+      <!-- Forecasting & Measurement Group -->
+      <div class="tool-group">
+        <button class="draw-btn group-trigger draw-long" data-group="pos" data-tool="long" title="Position & Measurement">L/S<span class="fly-arrow">▸</span></button>
+        <div class="tool-flyout">
+          <div class="flyout-title">Prediction &amp; Measure</div>
+          <button class="fly-item" data-tool="long">🟢 Long Position</button>
+          <button class="fly-item" data-tool="short">🔴 Short Position</button>
+          <button class="fly-item" data-tool="price_range">↕ Price Range</button>
+          <button class="fly-item" data-tool="date_range">↔ Date Range</button>
+          <button class="fly-item" data-tool="date_price_range">⤢ Date &amp; Price Range</button>
+        </div>
+      </div>
+
+      <div class="draw-sep"></div>
+      <button class="draw-btn" id="magnetBtn" title="Weak Magnet (Snap to OHLC)">🧲</button>
+      <button class="draw-btn" id="stayModeBtn" title="Stay in Drawing Mode">✎</button>
+      <button class="draw-btn" id="lockAllBtn" title="Lock All Drawings">🔒</button>
+      <button class="draw-btn" id="hideAllBtn" title="Hide All Drawings">👁</button>
+      <div class="draw-sep"></div>
+      <button class="draw-btn" id="undoDrawingBtn" title="Undo Drawing (Ctrl/Cmd+Z)">↶</button>
+      <button class="draw-btn" id="drawingSettingsBtn" title="Selected Drawing Settings">⚙</button>
+      <button class="draw-btn" id="deleteDrawingBtn" title="Delete Selected Drawing (Del)">⌫</button>
+      <button class="draw-btn" id="clearDrawingsBtn" title="Clear All Drawings">🗑</button>
+    </aside>
+    <section class="charts-column">
+      <div class="chart-main">
+        <canvas id="mainChart"></canvas>
+        <!-- Floating Quick-Bar when a drawing is selected -->
+        <div id="drawingQuickBar" class="drawing-quickbar hidden">
+          <input type="color" id="qbColor" title="Color" value="#38bdf8" />
+          <select id="qbWidth" title="Line Width">
+            <option value="1">1px</option>
+            <option value="1.6" selected>2px</option>
+            <option value="3">3px</option>
+            <option value="4">4px</option>
+          </select>
+          <select id="qbStyle" title="Line Style">
+            <option value="solid">Solid</option>
+            <option value="dashed">Dashed</option>
+            <option value="dotted">Dotted</option>
+          </select>
+          <button id="qbLockBtn" class="btn btn-secondary" title="Lock/Unlock">🔓</button>
+          <button id="qbSettingsBtn" class="btn btn-secondary" title="Settings">⚙ Settings</button>
+          <button id="qbDeleteBtn" class="btn btn-secondary" title="Delete">🗑</button>
+        </div>
+        <div id="replayToolbar" class="replay-toolbar hidden">
+          <button id="replayPickBtn" class="btn btn-secondary" title="Jump to another bar">✂ Jump to Bar</button>
+          <button id="replayBackBtn" class="btn btn-secondary" title="Step Back 1 Bar">⏮</button>
+          <button id="replayPlayBtn" class="btn btn-primary" title="Play / Pause">▶ Play</button>
+          <button id="replayFwdBtn" class="btn btn-secondary" title="Step Forward 1 Bar">⏭ +1</button>
+          <select id="replaySpeedSel" title="Replay Speed">
+            <option value="2000">0.5x</option>
+            <option value="1000" selected>1x</option>
+            <option value="500">2x</option>
+            <option value="200">5x</option>
+            <option value="100">10x</option>
+          </select>
+          <span id="replayStatus" class="replay-status">Click any candle on chart to start</span>
+          <button id="replayExitBtn" class="btn btn-secondary" title="Exit Bar Replay">✕ Exit</button>
+        </div>
+      </div>
+      <div id="rsiChartWrap" class="subchart-wrap hidden">
+        <div class="subchart-title">RSI (14)</div>
+        <div class="chart-sub"><canvas id="rsiChart"></canvas></div>
+      </div>
+      <div id="macdChartWrap" class="subchart-wrap hidden">
+        <div class="subchart-title">MACD (12, 26, 9)</div>
+        <div class="chart-sub"><canvas id="macdChart"></canvas></div>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="mark">1. Mark Chart</button>
+        <button class="tab-btn" data-tab="strategy">2. My Strategy</button>
+        <button class="tab-btn" data-tab="ai">3. AI Predict</button>
+      </div>
+
+      <!-- TAB 1: MARK CHART SETUPS -->
+      <div id="tab-mark" class="tab-panel active">
+        <div class="card">
+          <h3>Selected Candle</h3>
+          <div id="selectedCandleInfo" class="muted">
+            Click any candle on the chart to inspect its OHLCV, indicators, and label it.
+          </div>
+        </div>
+
+        <form id="annotationForm" class="card">
+          <h3>Label Setup for AI</h3>
+          <label>Setup Label
+            <select id="annLabel">
+              <option value="BUY_SETUP">BUY_SETUP (Bullish Entry)</option>
+              <option value="SELL_SETUP">SELL_SETUP (Bearish Entry)</option>
+              <option value="REVERSAL">REVERSAL</option>
+              <option value="BREAKOUT">BREAKOUT</option>
+              <option value="FAKEOUT">FAKEOUT / LIQUIDITY SWEEP</option>
+              <option value="CONTINUATION">CONTINUATION</option>
+              <option value="NO_TRADE">NO_TRADE (Avoid)</option>
+            </select>
+          </label>
+          <label>Strategy
+            <select id="annStrategy"></select>
+          </label>
+          <label>Explain why this setup appears here
+            <textarea id="annExplanation" rows="3" placeholder="e.g., Price swept previous low, formed bullish pin bar at EMA20 support with RSI divergence..."></textarea>
+          </label>
+          <button type="submit" class="btn btn-primary full-width">Save Setup to Chart &amp; Dataset</button>
+        </form>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Saved Chart Setups (<span id="annCount">0</span>)</h3>
+          </div>
+          <div id="annotationsList" class="list-box"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: EXPLAIN STRATEGY -->
+      <div id="tab-strategy" class="tab-panel">
+        <form id="strategyForm" class="card">
+          <h3>Explain Your Strategy</h3>
+          <label>Strategy Name
+            <input type="text" id="stratName" placeholder="e.g., London Session EMA Pullback" required />
+          </label>
+          <label>Bias / Direction
+            <select id="stratDirection">
+              <option value="BOTH">Both (Long &amp; Short)</option>
+              <option value="LONG">Long Only</option>
+              <option value="SHORT">Short Only</option>
+            </select>
+          </label>
+          <label>Entry Rules (What must happen first?)
+            <textarea id="stratEntry" rows="3" placeholder="1. Price above EMA 50&#10;2. Pullback into EMA 20 zone&#10;3. Bullish engulfing or pin bar"></textarea>
+          </label>
+          <label>Confirmation Signals (Indicators / Structure)
+            <textarea id="stratConfirm" rows="2" placeholder="RSI between 40-55, MACD histogram turning positive"></textarea>
+          </label>
+          <label>Invalidation / Stop Loss Rules
+            <textarea id="stratExit" rows="2" placeholder="Close below swing low or EMA 50"></textarea>
+          </label>
+          <button type="submit" class="btn btn-primary full-width">Save Strategy</button>
+        </form>
+
+        <div class="card">
+          <h3>Saved Strategies</h3>
+          <div id="strategiesList" class="list-box"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: AI PREDICTOR & DATASET EXPORT -->
+      <div id="tab-ai" class="tab-panel">
+        <div class="card">
+          <h3>Next Movement AI Predictor</h3>
+          <p class="muted small">
+            Trains a Random Forest model on historical candle patterns &amp; indicators (RSI, EMA distances, Bollinger position, MACD, ATR, volume) to predict the next movement.
+          </p>
+          <label>Prediction Horizon
+            <select id="predictHorizon">
+              <option value="1" selected>Next 1 Candle</option>
+              <option value="3">Next 3 Candles</option>
+              <option value="5">Next 5 Candles</option>
+            </select>
+          </label>
+          <button id="runPredictBtn" class="btn btn-primary full-width">Train &amp; Predict Next Move</button>
+          <div id="predictResult" class="predict-box muted">Click "Train &amp; Predict Next Move" to run analysis.</div>
+        </div>
+
+        <div class="card">
+          <h3>Export Dataset for Your AI</h3>
+          <p class="muted small">
+            Export all your labeled chart setups, 20-bar OHLCV windows, indicator snapshots, future outcomes, and your written strategy rules.
+          </p>
+          <div class="export-actions">
+            <a href="/api/export/jsonl" class="btn btn-secondary full-width" download>Download JSONL (LLM / Deep Learning)</a>
+            <a href="/api/export/csv" class="btn btn-secondary full-width" download>Download CSV (Tabular ML)</a>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- OANDA SETTINGS MODAL -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>OANDA v20 API Connection</h3>
+      <p class="muted small">Credentials are stored locally in <code>data/oanda_config.json</code>. Leave blank to use Demo Mode.</p>
+      <form id="settingsForm">
+        <label>Environment
+          <select id="cfgEnv">
+            <option value="practice">Practice (fxpractice)</option>
+            <option value="live">Live (fxtrade)</option>
+          </select>
+        </label>
+        <label>OANDA API Token
+          <input type="password" id="cfgApiKey" placeholder="Paste your OANDA v20 personal access token" />
+        </label>
+        <label>OANDA Account ID
+          <input type="text" id="cfgAccountId" placeholder="e.g., 101-001-1234567-001" />
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="closeSettingsBtn" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save &amp; Connect</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- DRAWING SETTINGS MODAL (TradingView-style) -->
+  <div id="drawingSettingsModal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="dsTitle">Drawing Settings</h3>
+      <form id="drawingSettingsForm">
+        <div class="kv-grid">
+          <label>Stroke Color <input type="color" id="dsColor" /></label>
+          <label>Fill Color <input type="color" id="dsFillColor" /></label>
+          <label>Line Width
+            <select id="dsWidth">
+              <option value="1">1 px</option>
+              <option value="1.6">2 px</option>
+              <option value="3">3 px</option>
+              <option value="4">4 px</option>
+            </select>
+          </label>
+          <label>Line Style
+            <select id="dsLineStyle">
+              <option value="solid">Solid</option>
+              <option value="dashed">Dashed</option>
+              <option value="dotted">Dotted</option>
+            </select>
+          </label>
+          <label>Fill Opacity <input type="range" id="dsOpacity" min="0" max="1" step="0.05" /></label>
+          <label>Font Size <input type="number" id="dsFontSize" min="9" max="32" value="12" /></label>
+        </div>
+        <div class="toggle-row">
+          <label class="toggle-inline"><input type="checkbox" id="dsExtendLeft" /> Extend Left</label>
+          <label class="toggle-inline"><input type="checkbox" id="dsExtendRight" /> Extend Right</label>
+          <label class="toggle-inline"><input type="checkbox" id="dsLocked" /> Lock Drawing</label>
+        </div>
+        <label id="dsTextWrap" class="hidden">Text Content
+          <input type="text" id="dsText" />
+        </label>
+        <div id="dsPosWrap" class="kv-grid hidden">
+          <label>Entry Price <input type="number" step="any" id="dsEntry" /></label>
+          <label>Take Profit <input type="number" step="any" id="dsTp" /></label>
+          <label>Stop Loss <input type="number" step="any" id="dsSl" /></label>
+        </div>
+        <div id="dsPriceWrap" class="hidden">
+          <label>Price Level <input type="number" step="any" id="dsSinglePrice" /></label>
+        </div>
+        <div id="dsFibWrap" class="hidden">
+          <div class="small muted">Fib Levels (Ratio, Color &amp; Visibility):</div>
+          <div id="dsFibLevels" class="fib-levels-grid"></div>
+          <div class="fib-add-row">
+            <input type="number" step="any" id="newFibRatio" placeholder="e.g. 0.705 or 0.886" />
+            <input type="color" id="newFibColor" value="#00bcd4" title="Level Color" />
+            <button type="button" id="addFibLevelBtn" class="btn btn-secondary">+ Add Level</button>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="closeDsBtn" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Apply</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- USER LOGIN / REGISTER MODAL -->
+  <div id="authModal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="authModalTitle">Sign In / Create Account</h3>
+      <p class="muted small">Your drawings and tool settings are saved privately to your account.</p>
+      <div id="authSignedInBox" class="hidden">
+        <p>Signed in as: <strong id="authCurrentUser"></strong></p>
+        <div class="modal-actions">
+          <button type="button" id="authLogoutBtn" class="btn btn-secondary">Sign Out</button>
+          <button type="button" id="closeAuthBtn2" class="btn btn-primary">Done</button>
+        </div>
+      </div>
+      <form id="authForm">
+        <label>Username
+          <input type="text" id="authUsername" placeholder="e.g., nisar" required />
+        </label>
+        <label>Password
+          <input type="password" id="authPassword" placeholder="Minimum 4 characters" required />
+        </label>
+        <div id="authError" class="small" style="color: var(--red);"></div>
+        <div class="modal-actions">
+          <button type="button" id="closeAuthBtn" class="btn btn-secondary">Cancel</button>
+          <button type="button" id="authRegisterBtn" class="btn btn-secondary">Register</button>
+          <button type="submit" class="btn btn-primary">Sign In</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/drawing_tools.js?v=15"></script>
+  <script src="/static/chart_engine.js?v=15"></script>
+  <script src="/static/app.js?v=15"></script>
+</body>
+</html>
